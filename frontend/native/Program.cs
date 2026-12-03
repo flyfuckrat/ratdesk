@@ -250,6 +250,9 @@ internal sealed class RatDeskWindow : Form
     private readonly SessionBridge session;
     private readonly string? testHome;
     private readonly System.Windows.Forms.Timer? watchdog;
+    private NotifyIcon? inboundNotificationIcon;
+    private System.Windows.Forms.Timer? inboundNotificationTimer;
+    private int inboundNotificationCount;
     internal int ExitCode { get; private set; } = 1;
 
     internal RatDeskWindow(bool test)
@@ -279,6 +282,7 @@ internal sealed class RatDeskWindow : Form
         }
         host = new HostBridge(testHome);
         sharing = new ShareBridge(testHome);
+        sharing.InboundConnected += OnInboundConnected;
         session = new SessionBridge(testHome);
         Controls.Add(web);
         Shown += async (_, _) => {
@@ -292,6 +296,9 @@ internal sealed class RatDeskWindow : Form
         };
         FormClosed += (_, _) => {
             watchdog?.Dispose();
+            sharing.InboundConnected -= OnInboundConnected;
+            inboundNotificationTimer?.Dispose();
+            inboundNotificationIcon?.Dispose();
             session.Dispose();
             sharing.Dispose();
             web.Dispose();
@@ -301,6 +308,40 @@ internal sealed class RatDeskWindow : Form
             }
         };
     }
+    private void OnInboundConnected()
+    {
+        // Self-test observes the same notification trigger without disturbing the user's desktop.
+        if (testMode) {
+            Interlocked.Increment(ref inboundNotificationCount);
+            return;
+        }
+        if (!IsHandleCreated || IsDisposed || Disposing) return;
+        try { BeginInvoke((Action)ShowInboundNotification); }
+        catch (InvalidOperationException) { /* Window closed while dispatching. */ }
+    }
+
+    private void ShowInboundNotification()
+    {
+        if (IsDisposed || Disposing) return;
+        try {
+            if (inboundNotificationIcon is null) {
+                inboundNotificationIcon = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "RatDesk" };
+                inboundNotificationTimer = new() { Interval = 15000 };
+                inboundNotificationTimer.Tick += (_, _) => {
+                    inboundNotificationTimer.Stop();
+                    inboundNotificationIcon.Visible = false;
+                };
+            }
+            inboundNotificationIcon.Visible = true;
+            inboundNotificationIcon.ShowBalloonTip(5000, "RatDesk", "远端已连接到本机", ToolTipIcon.Info);
+            inboundNotificationTimer!.Stop();
+            inboundNotificationTimer.Start();
+        } catch (System.ComponentModel.Win32Exception) {
+            // Shell presentation failure must not interrupt the authenticated connection.
+            Debug.WriteLine("RatDesk: system notification unavailable");
+        }
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -378,8 +419,8 @@ internal sealed class RatDeskWindow : Form
             var root = doc.RootElement;
             var method = root.GetProperty("method").GetString();
             if (testMode && method == "self-test-share-reference") {
-                if (!await sharing.VerifyFixtureAuthenticationAsync()) {
-                    WriteTest(false, "loopback-authentication-event-pipeline"); Close(); return;
+                if (!await sharing.VerifyFixtureAuthenticationAsync(() => Volatile.Read(ref inboundNotificationCount))) {
+                    WriteTest(false, "loopback-authentication-notification-pipeline"); Close(); return;
                 }
                 await using var picture = File.Create(Path.Combine(AppContext.BaseDirectory, "native-share.png"));
                 await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, picture);
@@ -440,7 +481,7 @@ internal sealed class RatDeskWindow : Form
     private void WriteTest(bool ok, string stage, string nativeMotion = "not-run")
     {
         ExitCode = ok ? 0 : 1;
-        if (testMode) File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "native-selftest.json"), JsonSerializer.Serialize(new { ok, stage, nativeMotion, dwm = WindowPalette.Diagnostics(Handle) }));
+        if (testMode) File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "native-selftest.json"), JsonSerializer.Serialize(new { ok, stage, nativeMotion, inboundNotifications = Volatile.Read(ref inboundNotificationCount), dwm = WindowPalette.Diagnostics(Handle) }));
     }
     private async Task FinishTestAsync(bool uiOk, string nativeMotion, string failure)
     {
@@ -454,8 +495,10 @@ internal sealed class RatDeskWindow : Form
                 await using var picture = File.Create(Path.Combine(AppContext.BaseDirectory, "native-selftest.png"));
                 await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, picture);
             }
-            WriteTest(uiOk && saved && WindowPalette.Verify(Handle) && NetworkAddressCatalog.VerifyRanking(),
-                uiOk ? "native-window-hostbook-loopback-session-share-actions-repository-and-dwm" : "native-ui-test-failed: " + failure, nativeMotion);
+            var notificationOk = Volatile.Read(ref inboundNotificationCount) == 2;
+            WriteTest(uiOk && saved && notificationOk && WindowPalette.Verify(Handle) && NetworkAddressCatalog.VerifyRanking(),
+                !uiOk ? "native-ui-test-failed: " + failure :
+                !notificationOk ? "inbound-notification-count" : "native-window-hostbook-loopback-session-share-notifications-actions-repository-and-dwm", nativeMotion);
         } catch { WriteTest(false, "native-window-test"); }
         Close();
     }

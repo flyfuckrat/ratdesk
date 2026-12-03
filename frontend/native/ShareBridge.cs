@@ -35,8 +35,9 @@ internal sealed class ShareBridge(string? fixtureHome) : IDisposable
         internal volatile string RelayState = "connecting";
         internal readonly FixtureProgress? Progress = fixture ? new FixtureProgress() : null;
     }
-    private SessionActivity? activity;
-    private static async Task ReadEventsAsync(Process process, SessionActivity session)
+    private volatile SessionActivity? activity;
+    internal event Action? InboundConnected;
+    private async Task ReadEventsAsync(Process process, SessionActivity session)
     {
         try {
             while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is string line) {
@@ -50,8 +51,14 @@ internal sealed class ShareBridge(string? fixtureHome) : IDisposable
                     if (message["clients"]?.GetValue<int>() is not int clients || clients < 0
                         || message["event"]?.GetValue<string>() is not string kind
                         || kind is not ("connected" or "disconnected" or "auth_failed" or "version_mismatch" or "auth_locked")) continue;
+                    var previous = session.Latest;
                     var snapshot = new ActivitySnapshot(clients, kind);
                     session.Latest = snapshot;
+                    // The core emits connected only after successful authentication.
+                    // Never notify on status polling, failed auth or repeated snapshots.
+                    if (kind == "connected" && clients > previous.Clients
+                        && ReferenceEquals(activity, session) && !lifetime.IsCancellationRequested)
+                        InboundConnected?.Invoke();
                     session.Progress?.Observe(snapshot);
                 } catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) {
                     // Unknown or malformed diagnostics cannot become renderer data.
@@ -195,23 +202,29 @@ internal sealed class ShareBridge(string? fixtureHome) : IDisposable
     }
     // Only the --self-test instance can run this immutable loopback client.
     // No remote operation is sent, except the protocol's BYE after successful auth.
-    internal async Task<bool> VerifyFixtureAuthenticationAsync()
+    internal async Task<bool> VerifyFixtureAuthenticationAsync(Func<int> notificationCount)
     {
         var progress = activity?.Progress;
         if (fixtureHome is null || running is null || progress is null) return false;
+        var initialNotifications = notificationCount();
         var port = running["port"]!.GetValue<int>();
         var password = running["password"]!.GetValue<string>();
         var script = """
             import sys
+            import socket
             import ratdesk
-            transport = ratdesk.DirectTransport("127.0.0.1", int(sys.argv[1]))
+            port = int(sys.argv[1])
+            transport = ratdesk.DirectTransport("127.0.0.1", port)
             password = sys.stdin.readline().strip()
+            with socket.create_connection(("127.0.0.1", port), timeout=3):
+                pass
             try:
                 ratdesk.Cli(transport, "TEST_ONLY_WRONG_PASSWORD", True)
             except ratdesk.RemoteError:
                 pass
             else:
                 raise AssertionError("bad password accepted")
+            sys.stdin.readline()
             client = ratdesk.Cli(transport, password, True)
             try:
                 sys.stdin.readline()
@@ -242,11 +255,15 @@ internal sealed class ShareBridge(string? fixtureHome) : IDisposable
             await process.StandardInput.WriteLineAsync(password.AsMemory(), limit.Token).ConfigureAwait(false);
             await process.StandardInput.FlushAsync(limit.Token).ConfigureAwait(false);
             await progress.Rejected.Task.WaitAsync(limit.Token).ConfigureAwait(false);
+            if (notificationCount() != initialNotifications) return false;
+            await process.StandardInput.WriteLineAsync("authenticate".AsMemory(), limit.Token).ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(limit.Token).ConfigureAwait(false);
             await progress.Connected.Task.WaitAsync(limit.Token).ConfigureAwait(false);
+            if (notificationCount() != initialNotifications + 1) return false;
             process.StandardInput.Close(); // Release the fixture connection after observing its actual auth state.
             await progress.Disconnected.Task.WaitAsync(limit.Token).ConfigureAwait(false);
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
-            return process.ExitCode == 0;
+            return process.ExitCode == 0 && notificationCount() == initialNotifications + 1;
         } catch (Exception ex) when (ex is OperationCanceledException or IOException or System.ComponentModel.Win32Exception or InvalidOperationException) {
             return false;
         } finally {
