@@ -58,7 +58,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 # 常量
 # ---------------------------------------------------------------------------
 
-VERSION = "1.18.1"                   # RatDesk；前身 LANLink（更名于 v3.0 之后）
+VERSION = "1.18.2"                   # RatDesk；前身 LANLink（更名于 v3.0 之后）
 PROTO_VER = 2          # 2 = 远程桌面改为"变化矩形 + 二进制分包"（与 v1 瓦片协议不兼容）
 DEFAULT_PORT = 47777
 CHUNK = 4 * 1024 * 1024            # 4MB 数据分块
@@ -5768,6 +5768,40 @@ def _menu():
 # 远程桌面（控制端）：DesktopSession 帧解码 + 输入转发
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# 输入法（IME）隔离
+#
+# 实测：中文输入法激活时，Tk 对物理按键只上报 keycode=229（VK_PROCESSKEY），
+# keysym='??'、char=''，真实按键信息完全丢失 —— 远端表现为"怎么按都没反应"。
+# 远程桌面窗口必须解除 IME 关联，让原始按键直接进 Tk 事件循环。
+# ---------------------------------------------------------------------------
+_IMM = None
+if os.name == "nt":
+    try:
+        _IMM = _ct.WinDLL("imm32.dll") if hasattr(_ct, "WinDLL") else None
+    except Exception:
+        _IMM = None
+
+
+def _disable_ime(hwnd):
+    """把窗口的 IME 上下文摘掉（含子窗口），焦点落在该窗口上时按键不再被输入法吞掉。"""
+    if os.name != "nt" or not hwnd:
+        return
+    try:
+        import ctypes as _c
+        from ctypes import wintypes as _w
+        imm = _c.WinDLL("imm32.dll")
+        imm.ImmAssociateContext.argtypes = [_w.HWND, _c.c_void_p]
+        imm.ImmAssociateContext.restype = _c.c_void_p
+        imm.ImmAssociateContextEx.argtypes = [_w.HWND, _c.c_void_p, _w.DWORD]
+        imm.ImmAssociateContextEx.restype = _w.BOOL
+        h = _w.HWND(int(hwnd))
+        imm.ImmAssociateContext(h, None)
+        imm.ImmAssociateContextEx(h, None, 0)      # 0 = 同时作用到子窗口
+    except Exception:
+        pass
+
+
 # keysym → Windows VK（客户端非 Windows 时兜底）
 _KS_VK = {
     "Return": 13, "KP_Enter": 13, "BackSpace": 8, "Tab": 9, "Escape": 27, "space": 32,
@@ -5794,8 +5828,14 @@ _TK_CURSORS = {"arrow": "arrow", "ibeam": "xterm", "wait": "watch",
 
 
 def _vk_of_event(e):
-    """tkinter 键事件 → Windows VK。Windows 客户端的 keycode 即 VK，优先采用。"""
-    if os.name == "nt" and e.keycode and 8 <= e.keycode <= 0xFF and e.keycode not in (16, 17, 18):
+    """tkinter 键事件 → Windows VK。Windows 客户端的 keycode 即 VK，优先采用。
+
+    注意 VK_PROCESSKEY(229)：中文/日文输入法激活时，Tk 对**所有**物理按键都只上报
+    keycode=229、keysym='??'、char=''，真实按键信息完全丢失（实测 A/F5 全变 229）。
+    229 绝不能转发给远端（远端收到等于按键丢失，还可能卡住游戏输入），这里直接丢弃；
+    真正的解法是远程桌面窗口禁用 IME（见 _disable_ime）。
+    """
+    if os.name == "nt" and e.keycode and 8 <= e.keycode <= 0xFF             and e.keycode not in (16, 17, 18, 229):
         return e.keycode
     ks = e.keysym
     if ks in _KS_VK:
@@ -5804,6 +5844,11 @@ def _vk_of_event(e):
     if ch and len(ch) == 1:
         u = ch.upper()
         if "A" <= u <= "Z" or "0" <= ch <= "9":
+            return ord(u)
+    # 输入法未完全禁用时的兜底：keysym 有时仍是单个可打印字符
+    if ks and len(ks) == 1:
+        u = ks.upper()
+        if "A" <= u <= "Z" or "0" <= ks <= "9":
             return ord(u)
     return None
 
@@ -7710,7 +7755,18 @@ if os.name == "nt":
                     _gdi32.GetTextExtentPoint32W(hdc, sub_txt, len(sub_txt), _ct.byref(sz2))
                 pw = px + bars_w + gap + sz1.cx + sz2.cx + px
                 x0 = max(4, self.view_w - pw - margin)
-                y0 = margin
+                # 只在"黑边"里画 HUD：画面已经铺到右上角时（超宽屏/宽高比更宽的被控端），
+                # 画在画面上会压住远端窗口的最小化/关闭按钮。此时不画 —— 工具栏里已有同样的
+                # 分辨率/帧率/带宽/延迟信息，不丢信息。
+                dx, dy, dw, dh = self.dest
+                top_band = dy
+                bottom_band = self.view_h - (dy + dh)
+                if bottom_band >= ph:
+                    y0 = self.view_h - ph - min(margin, max(0, bottom_band - ph))
+                elif top_band >= ph:
+                    y0 = min(margin, max(0, top_band - ph))
+                else:
+                    return
                 bg_md = self._ensure_hud_bg(pw, ph)
                 if bg_md and _msimg32 is not None:
                     # AC_SRC_OVER(0) | (0<<8) | (255<<16) | (AC_SRC_ALPHA(1)<<24)
@@ -9311,6 +9367,13 @@ def gui_main():
                 return
             view.resize(holder.winfo_width(), holder.winfo_height())
             holder.bind("<Configure>", lambda e: view.resize(e.width, e.height))
+            # 关键：解除 IME 关联，否则中文输入法激活时所有按键都变成 229（VK_PROCESSKEY），
+            # 远端收不到任何真实按键（实测 A/F5 全部丢失）。
+            try:
+                _disable_ime(win.winfo_id())
+                _disable_ime(holder.winfo_id())
+            except Exception:
+                pass
 
             # ---- 拖放上传：文件/文件夹拖进画面 → 传到远端当前目录 ----
             def upload_dropped(paths):
@@ -9378,12 +9441,18 @@ def gui_main():
                 mbox.bind("<<ComboboxSelected>>", pick_mon)
             ttk.Button(bar, text="全屏", width=5,
                        command=lambda: toggle_full()).pack(side="left", padx=2, pady=3)
-            for text, fn in (("重同步", ds.resync),
-                             ("剪贴板→远端", self._act_clip_set),
-                             ("远端→剪贴板", self._act_clip_get),
-                             ("文件管理", self._act_files),
-                             ("断开", self._close_desktop)):
-                ttk.Button(bar, text=text, command=fn).pack(side="left", padx=2, pady=3)
+            # 低频操作收进「更多」：窄窗口（实测 900px）下若全部平铺，
+            # 末尾的「断开」会被挤出可视区，用户找不到断开入口。
+            more = ttk.Menubutton(bar, text="更多 ▾")
+            more_menu = self.tk.Menu(more, tearoff=False)
+            more_menu.add_command(label="重同步", command=ds.resync)
+            more_menu.add_command(label="剪贴板→远端", command=self._act_clip_set)
+            more_menu.add_command(label="远端→剪贴板", command=self._act_clip_get)
+            more_menu.add_separator()
+            more_menu.add_command(label="文件管理", command=self._act_files)
+            more["menu"] = more_menu
+            more.pack(side="left", padx=2, pady=3)
+            ttk.Button(bar, text="断开", command=self._close_desktop).pack(side="left", padx=2, pady=3)
 
             autohide = {"after": None}             # 全屏时工具栏自动隐藏的定时器句柄
 
@@ -9405,6 +9474,9 @@ def gui_main():
                 bar.place_forget()
 
             def toggle_full(resize_only=False):
+                if _VIEW_DBG:
+                    print("[FULL] enter on=%s state=%s geo=%s"
+                          % (full["on"], win.state(), win.geometry()), file=sys.stderr, flush=True)
                 if not full["on"] and not resize_only:
                     saved["geo"] = win.geometry()
                     win.attributes("-fullscreen", True)
@@ -9420,11 +9492,30 @@ def gui_main():
                             pass
                         autohide["after"] = None
                     win.attributes("-fullscreen", False)
+                    # 退出全屏时窗口往往仍处于 zoomed（最大化）状态，此时 Tk 的 geometry()
+                    # 会被忽略 —— 表现为"退出全屏后窗口卡在满屏大小、工具栏挤在顶部"（实测）。
+                    try:
+                        win.state("normal")
+                    except Exception:
+                        pass
+                    win.update_idletasks()
                     bar.place_forget()
                     bar.pack(side="top", fill="x", before=holder)
                     if saved.get("geo"):
                         win.geometry(saved["geo"])
+                        try:
+                            win.update_idletasks()
+                            win.geometry(saved["geo"])
+                        except Exception:
+                            pass
                     full["on"] = False
+                    if _VIEW_DBG:
+                        print("[FULL] exit -> on=%s state=%s geo=%s"
+                              % (full["on"], win.state(), win.geometry()), file=sys.stderr, flush=True)
+                    try:
+                        holder.focus_set()
+                    except Exception:
+                        pass
 
             # ---- 输入转发 ----
             state = {"last_mm": 0.0, "pressed": set(), "mods": 0, "holder": holder,
@@ -9464,13 +9555,18 @@ def gui_main():
                     ds.input({"op": "mm", "x": pos[0], "y": pos[1]})
 
             def on_button(ev, down):
-                pos = to_remote(ev)
-                if pos is not None:
-                    ds.input({"op": "mm", "x": pos[0], "y": pos[1]})
-                ds.input({"op": "md" if down else "mu", "btn": self._DS_BTN.get(ev.num, 1)})
                 holder.focus_set()
+                pos = to_remote(ev)
+                if pos is None:
+                    # 点在画面外的黑边上（比如只是想把窗口点成前台）：绝不能把这一下
+                    # 发到远端的光标老位置，否则等于盲点远端窗口的关闭按钮（实测踩过）。
+                    return
+                ds.input({"op": "mm", "x": pos[0], "y": pos[1]})
+                ds.input({"op": "md" if down else "mu", "btn": self._DS_BTN.get(ev.num, 1)})
 
             def on_wheel(ev):
+                if to_remote(ev) is None:
+                    return                       # 黑边上滚轮同样忽略
                 ds.input({"op": "wh", "d": int(ev.delta / 120) or (1 if ev.delta > 0 else -1)})
 
             def on_key(ev, down):

@@ -709,10 +709,6 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val pointers = HashMap<Int, FloatArray>()     // id -> [x, y]
     private var leftDown = false
     private var dragging = false
-    private var doubleTapDrag = false   // 触控模式：双击按住拖动 = 左键拖拽
-    private var lastTapAt = 0L
-    private var lastTapX = 0f
-    private var lastTapY = 0f
     private var oneScrollY = 0f         // 单指滑屏滚轮累计像素
     private var oneScrollX = 0f
     private var longFired = false
@@ -768,7 +764,6 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 val n = pointers.size
                 if (n == 1) {
                     dragging = false
-                    doubleTapDrag = false
                     oneScrollY = 0f
                     oneScrollX = 0f
                     longFired = false
@@ -778,12 +773,7 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     lastX = ev.x
                     lastY = ev.y
                     if (mode == Mode.TOUCH) {
-                        val now = System.currentTimeMillis()
-                        if (now - lastTapAt <= 320L && dist2(downX, downY, lastTapX, lastTapY) <= 64f * 64f) {
-                            doubleTapDrag = true
-                        } else {
-                            mainHandler.postDelayed(longPress, 450)
-                        }
+                        mainHandler.postDelayed(longPress, 450)
                         viewToFrame(downX, downY)?.let { p ->
                             log("down -> mm(${p[0]},${p[1]})")
                             sink?.onMove(p[0], p[1])
@@ -833,18 +823,10 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                             mainHandler.removeCallbacks(longPress)
                         }
                         if (dragging) {
-                            if (doubleTapDrag) {
-                                // 触控模式双击按住拖动 = 左键拖拽（选文字 / 拖窗口）
-                                viewToFrame(ev.x, ev.y)?.let { sink?.onMove(it[0], it[1]) }
-                                if (!leftDown) {
-                                    sink?.onButton(1, true); leftDown = true
-                                }
-                            } else {
-                                // 触控模式单指滑动 = 模拟滚轮（跟滑手机一样：上滑页面下滚，下滑页面上滚）
-                                val dx = ev.x - lastX
-                                val dy = ev.y - lastY
-                                emitTouchScroll(dx, dy)
-                            }
+                            // 触控模式单指滑动 = 模拟滚轮（上滑页面下滚，下滑页面上滚）
+                            val dx = ev.x - lastX
+                            val dy = ev.y - lastY
+                            emitTouchScroll(dx, dy)
                         }
                     } else if (scrollMode) {
                         // 鼠标模式开启「滑滚」时：单指滑动直接滚屏
@@ -884,7 +866,7 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                             } else {
                                 // 自然方向双指滚轮：手指上滑(dy<0)向下滚(-1)，手指下滑(dy>0)向上滚(+1)
                                 scrollAccum += dy
-                                val step = 32f
+                                val step = 44f
                                 while (Math.abs(scrollAccum) >= step) {
                                     sink?.onWheel(if (scrollAccum > 0) 1 else -1)
                                     scrollAccum += if (scrollAccum > 0) -step else step
@@ -907,9 +889,6 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 if (pointers.size == 1) {
                     if (mode == Mode.TOUCH) {
                         if (!longFired && !dragging) {
-                            lastTapAt = System.currentTimeMillis()
-                            lastTapX = ev.x
-                            lastTapY = ev.y
                             viewToFrame(ev.x, ev.y)?.let { p ->
                                 log("tap -> mm(${p[0]},${p[1]}) + click(1)")
                                 sink?.onMove(p[0], p[1])
@@ -956,10 +935,11 @@ class DeskView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var lastX = 0f
     private var lastY = 0f
 
-    /** 单指滑屏 → 自然方向垂直/水平滚轮（手指上滑=页面下滚，手指下滑=页面上滚）。 */
+    /** 单指滑屏 → 自然方向垂直/水平滚轮（手指上滑=页面下滚，手指下滑=页面上滚）。
+     *  步长调大：实测 30px/格 时一次 300ms 滑动会滚 12 格，页面飞得太快。 */
     private fun emitTouchScroll(dx: Float, dy: Float) {
-        val stepV = 30f
-        val stepH = 48f
+        val stepV = 44f
+        val stepH = 64f
         if (Math.abs(dy) >= Math.abs(dx) * 0.7f) {
             oneScrollY += dy
             while (Math.abs(oneScrollY) >= stepV) {

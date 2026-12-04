@@ -248,6 +248,7 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
             setMenuOpen(false)
             keysPanel.visibility = if (keysPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (keysPanel.visibility == View.VISIBLE) keysPanel.bringToFront()
+            updateFloatBallVisibility()
         })
         btnRow.addView(barBtn("归位") { deskView.requestRender(); deskView.zoomReset(); setMenuOpen(false) })
         btnRow.addView(barBtn("断开", 0xFFFF8A8A.toInt()) { disconnect() })
@@ -296,24 +297,23 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
             setPadding(pad / 2, pad / 2, pad / 2, pad / 2)
         }
         fun mouseKey(label: String, onClick: (View) -> Unit) = Button(this).apply {
-            text = label; textSize = 12f; setPadding(pad / 2, 0, pad / 2, 0)
-            minWidth = 0; minimumWidth = 0
+            text = label; textSize = 11f
+            setPadding(dp(3), 0, dp(3), 0)
+            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            isAllCaps = false
+            gravity = Gravity.CENTER
             setBackgroundColor(0x991B2233.toInt()); setTextColor(0xFFE9EDF5.toInt())
             setOnClickListener(onClick)
         }
+        // 固定尺寸：WRAP_CONTENT 在 Button 样式下会量成极窄的一条，文字溢出按钮边界（实测 68x144）
+        fun keyLp() = LinearLayout.LayoutParams(dp(56), dp(44)).apply { setMargins(0, 0, 0, dp(4)) }
         leftBtn = mouseKey("左键") { onLeftKey() }
         leftBtn.setOnLongClickListener { onLeftKeyLong(); true }
-        mouseBar.addView(leftBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(0, 0, 0, pad / 2)
-        })
+        mouseBar.addView(leftBtn, keyLp())
         mouseBar.addView(mouseKey("右键") {
             deskView.syncRemoteCursor()
             ds?.mouseDown(2); ds?.mouseUp(2)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(0, 0, 0, pad / 2)
-        })
+        }, keyLp())
         scrollBtn = mouseKey("滑滚") {
             deskView.scrollMode = !deskView.scrollMode
             updateScrollButton()
@@ -323,23 +323,16 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
                 Toast.LENGTH_SHORT
             ).show()
         }
-        mouseBar.addView(scrollBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(0, 0, 0, pad / 2)
-        })
+        mouseBar.addView(scrollBtn, keyLp())
         wheelBtn = mouseKey("滚轮↑") {
             deskView.syncRemoteCursor()
             repeat(3) { ds?.wheel(1) }
         }
-        mouseBar.addView(wheelBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(0, 0, 0, pad / 2)
-        })
+        mouseBar.addView(wheelBtn, keyLp())
         mouseBar.addView(mouseKey("滚轮↓") {
             deskView.syncRemoteCursor()
             repeat(3) { ds?.wheel(-1) }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, keyLp())
         root.addView(mouseBar, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.END or Gravity.CENTER_VERTICAL).apply { setMargins(0, 0, pad, 0) })
@@ -438,10 +431,12 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
     }
 
     private fun updateMouseBarVisibility() {
-        val show = deskView.mode == DeskView.Mode.MOUSE &&
-            !deskView.externalMouseActive &&
-            !deskView.pointerCaptured
+        // 外接鼠标/锁鼠时隐藏悬浮键；其余情况两种模式都显示（触控模式只留右键与滚轮）
+        val show = !deskView.externalMouseActive && !deskView.pointerCaptured
         mouseBar.visibility = if (show) View.VISIBLE else View.GONE
+        val mouseMode = deskView.mode == DeskView.Mode.MOUSE
+        leftBtn.visibility = if (mouseMode) View.VISIBLE else View.GONE
+        scrollBtn?.visibility = if (mouseMode) View.VISIBLE else View.GONE
     }
 
     // ============================ 连接 / 断线重连 ============================
@@ -861,6 +856,18 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(2, 2, 2, 2) })
         panel.addView(rowRel)
 
+        // 收起面板：面板占满下半屏时会盖住悬浮球，这里给一个明确的退出入口，避免"关不掉"
+        val rowClose = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowClose.addView(Button(this).apply {
+            text = "收起面板"; textSize = 12f; isAllCaps = false; minWidth = 0; minimumWidth = 0
+            setBackgroundColor(0xFF1B2233.toInt()); setTextColor(0xFF9FB4FF.toInt())
+            setOnClickListener {
+                keysPanel.visibility = View.GONE
+                updateFloatBallVisibility()
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(2, 2, 2, 2) })
+        panel.addView(rowClose)
+
         return panel
     }
 
@@ -930,7 +937,11 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
                     val dy = ev.rawY - downRawY
                     if (!moved && dx * dx + dy * dy > slop * slop) moved = true
                     if (moved) {
-                        val maxX = (root.width - ballSize - edgeMargin).coerceAtLeast(edgeMargin)
+                        // 右侧悬浮键栏可见时，悬浮球不得进入该列，否则会被盖住而点不到（实测只剩 23px）
+                        val barReserve = if (mouseBar.visibility == View.VISIBLE && mouseBar.width > 0)
+                            mouseBar.width + dp(6) else 0
+                        val maxX = (root.width - ballSize - edgeMargin - barReserve)
+                            .coerceAtLeast(edgeMargin)
                         val maxY = (root.height - ballSize - edgeMargin).coerceAtLeast(edgeMargin)
                         v.x = (startX + dx).coerceIn(edgeMargin, maxX)
                         v.y = (startY + dy).coerceIn(edgeMargin, maxY)
@@ -940,9 +951,13 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (moved) {
                         val rw = root.width.coerceAtLeast(ballSize)
+                        val barReserve = if (mouseBar.visibility == View.VISIBLE && mouseBar.width > 0)
+                            mouseBar.width + dp(6) else 0
                         val snapX = if (v.x + ballSize / 2f < rw / 2f) edgeMargin
-                                    else (rw - ballSize - edgeMargin).coerceAtLeast(edgeMargin)
+                                    else (rw - ballSize - edgeMargin - barReserve).coerceAtLeast(edgeMargin)
                         v.animate().x(snapX).setDuration(140).start()
+                        v.bringToFront()
+                        setMenuOpen(menuOpen)          // 重新置顶菜单/球，保持层级
                         scheduleBallDim()
                     } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
                         setMenuOpen(!menuOpen)
@@ -975,6 +990,14 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
         floatBall.postDelayed(r, 3000)
     }
 
+    /** 快捷键面板展开时隐藏悬浮球：面板会覆盖球的位置，且球会挡住第一排 Win 键。 */
+    private fun updateFloatBallVisibility() {
+        if (!::floatBall.isInitialized) return
+        val panelOpen = ::keysPanel.isInitialized && keysPanel.visibility == View.VISIBLE
+        if (panelOpen) setMenuOpen(false)
+        floatBall.visibility = if (panelOpen) View.GONE else View.VISIBLE
+    }
+
     private fun updateScrollButton() {
         val b = scrollBtn ?: return
         val on = deskView.scrollMode
@@ -982,13 +1005,24 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
         b.setBackgroundColor(if (on) 0xFF4E7CFF.toInt() else 0x991B2233.toInt())
     }
 
-    /** 菜单展开时点击外部区域自动收起；彻底去掉顶边 48dp 拦截，避免与 Windows 右上角最小化/关闭键冲突。 */
+    /** 菜单展开时点空白处只收起菜单，**不把这一下点击转发给远端**（否则会误点远端窗口）。 */
+    private var swallowGesture = false
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (swallowGesture) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP ||
+                ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                swallowGesture = false
+            }
+            return true
+        }
         if (menuOpen && ev.actionMasked == MotionEvent.ACTION_DOWN) {
             val rx = ev.rawX.toInt()
             val ry = ev.rawY.toInt()
             if (!isPointInsideView(floatMenu, rx, ry) && !isPointInsideView(floatBall, rx, ry)) {
                 setMenuOpen(false)
+                swallowGesture = true
+                return true
             }
         }
         return super.dispatchTouchEvent(ev)
@@ -1037,6 +1071,7 @@ class SessionActivity : AppCompatActivity(), DeskView.Sink, GamepadHandler.Sink 
             hiddenInput.visibility = View.GONE
             deskView.requestFocus()
         }
+        updateFloatBallVisibility()
     }
 
     private fun toggleKeyboard() {
