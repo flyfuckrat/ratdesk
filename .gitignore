@@ -24,6 +24,9 @@ local.properties
 # Kotlin build cache
 android/.kotlin/
 
+# Rust
+/target/
+
 # 本地配置、运行时凭据与密钥（测试应采用虚构夹具）
 .env
 .env.*

@@ -1,0 +1,4 @@
+# 钉住工具链：升级是刻意的工程动作，单独提交（参 docs/proposed/2026-12-02-rust-rewrite.md）。
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]

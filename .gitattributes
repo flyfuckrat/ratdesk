@@ -1,0 +1,2 @@
+# 黄金向量和生成脚本固定 LF：core.autocrlf=true 的 Windows 检出会改成 CRLF，导致幂等校验的 sha256 对不上。
+spec/vectors/** text eol=lf

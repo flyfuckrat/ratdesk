@@ -1,0 +1,496 @@
+{
+ "_about": "RatDesk 协议 v2 黄金向量。由 spec/vectors/gen_vectors.py 从 pc/ratdesk.py 生成，勿手改。",
+ "auth": [
+  {
+   "iters": 200000,
+   "key": "bb3eabe4efac82559688eae5ec3282125c7fe6533dfc8a0574e57d8aa2592dbe",
+   "nc": "11111111111111111111111111111111",
+   "password": "correct horse battery staple",
+   "proof_c": "ea930fc3871e4f24a3ce05730b74ee19a9523567aab1e4c8b0699c8d3dc7e10e",
+   "proof_s": "9a480efb7266ed444e59ce3ee42a77f8cb6ba6002b2ea97a75368f8db61a9d1d",
+   "salt": "00000000000000000000000000000000"
+  },
+  {
+   "iters": 200000,
+   "key": "5e102d1f2b976bcebec71c75fe0364d017be1ca73722b7e8c28a33ce015b0491",
+   "nc": "fedcba9876543210fedcba9876543210",
+   "password": "强密码-ü-🐀",
+   "proof_c": "5be85f600a5c968a7976b5e09bd6d601fff250f2e1b4bd6bed2ffaae5db411cb",
+   "proof_s": "3c2fe4a590ff00fbf2f0e4e7f8c20f6614e3344a2672262ed8e8b8b770c6e233",
+   "salt": "0123456789abcdef0123456789abcdef"
+  },
+  {
+   "iters": 200000,
+   "key": "6b78e3ae340f45b5807b197a70476e0413b35cb8363c422d8c031d951f95e86c",
+   "nc": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+   "password": "",
+   "proof_c": "c76414efff292ea12e70bf8f85f6194c2c744dc2af0a219564fd7b2ff6d420f9",
+   "proof_s": "e5613aaf7fb7cd315abb36eff21bcef9887f9b3d4b6a07f1897cd06eaa4bdc89",
+   "salt": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+  }
+ ],
+ "auto_streams": [
+  {
+   "size": 0,
+   "streams": 1
+  },
+  {
+   "size": 1,
+   "streams": 1
+  },
+  {
+   "size": 8388607,
+   "streams": 1
+  },
+  {
+   "size": 8388608,
+   "streams": 2
+  },
+  {
+   "size": 8388609,
+   "streams": 2
+  },
+  {
+   "size": 67108864,
+   "streams": 4
+  },
+  {
+   "size": 268435456,
+   "streams": 6
+  },
+  {
+   "size": 10000000000,
+   "streams": 6
+  }
+ ],
+ "frames": [
+  {
+   "full": false,
+   "header": "020780043800010002000a00140008000400640000000400080000000100000100",
+   "name": "small-uncompressed",
+   "raw_b64": "J3OBqQ9IPKOvRLadFo27LmXtf5Lb9PLRBdP7q9WPv5mIT0qvYEiwS+rGqSAEJ2LPx+xt74AqEmbMOAwMmXNKepQZZeIVn57L/tbjTdJM36sdKqrsnUeG15LHwOtKI/c5fQqtw12EECK3jU5jesE/FobSkINaAWFyv21rMpa15ED4cuzfolBFAopQNuPXh65MrOZnVkChQrD6m3xiunH82TdHMobNyXRVRLwYDYREiA8hjEO5AR8bWA8rDgIQFbJDNvn9NucZ4lFGopBajzAK4kQKgA/0hD7G7C98zdRnVZad+elvWRx6JCJjoMv5J9Hn9pvVUCB+qWpA0+1LcLDQdQ==",
+   "raw_len": 256,
+   "raw_sha256": "161284fb449520ca875eddd34418827fa0a86f1261f4be29a028c3518a2abcf8",
+   "rects": [
+    [
+     10,
+     20,
+     8,
+     4
+    ],
+    [
+     100,
+     0,
+     4,
+     8
+    ]
+   ],
+   "scale": 1,
+   "sh": 1080,
+   "sw": 1920,
+   "wire_b64": "AAAAIQIHgAQ4AAEAAgAKABQACAAEAGQAAAAEAAgAAAABAAABAAAAAQgAAAEAAAABACdzgakPSDyjr0S2nRaNuy5l7X+S2/Ty0QXT+6vVj7+ZiE9Kr2BIsEvqxqkgBCdiz8fsbe+AKhJmzDgMDJlzSnqUGWXiFZ+ey/7W403STN+rHSqq7J1HhteSx8DrSiP3OX0KrcNdhBAit41OY3rBPxaG0pCDWgFhcr9tazKWteRA+HLs36JQRQKKUDbj14euTKzmZ1ZAoUKw+pt8Yrpx/Nk3RzKGzcl0VUS8GA2ERIgPIYxDuQEfG1gPKw4CEBWyQzb5/TbnGeJRRqKQWo8wCuJECoAP9IQ+xuwvfM3UZ1WWnfnpb1kceiQiY6DL+SfR5/ab1VAgfqlqQNPtS3Cw0HU="
+  },
+  {
+   "full": true,
+   "header": "02010000a00102000100000000010000a00000000200028000",
+   "name": "full-two-chunks",
+   "raw_len": 163840,
+   "raw_sha256": "c778f4f947d5391fd3d7f2b51472263001bfbe3387109d250693c3db62ad6d51",
+   "rects": [
+    [
+     0,
+     0,
+     256,
+     160
+    ]
+   ],
+   "scale": 2,
+   "sh": 160,
+   "sw": 256,
+   "wire_b64": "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"
+  }
+ ],
+ "ident_from_fp": [
+  {
+   "fp": "0000000000000000000000000000000000000000000000000000000000000000",
+   "id": "C8F393"
+  },
+  {
+   "fp": "b0883ab7314133947743e64c799c766989f97f27bc0dcdda6c58e9fc74ce57e7",
+   "id": "19BCFC"
+  }
+ ],
+ "proto_ver": 2,
+ "reference_version": "1.15",
+ "relay_auth": [
+  {
+   "auth": "7a1f2e2698176727ee8abb011f51e81baf8f50691821f3682f9c32343fe9202a",
+   "id": "A1B2C3",
+   "password": "relay-pw",
+   "role": "client",
+   "session": "0011223344556677"
+  },
+  {
+   "auth": "89a5b814a12518f1b9588c0ba4d8b923d76c8454cc5a9d1758085029428724ab",
+   "id": "A1B2C3",
+   "password": "relay-pw",
+   "role": "target",
+   "session": ""
+  },
+  {
+   "auth": "8ea2df0bbc6252e170007408855d606f4aa8891b7f6771cdb177fffc977db521",
+   "id": "",
+   "password": "relay-pw",
+   "role": "dial",
+   "session": "0011223344556677"
+  },
+  {
+   "auth": "81fddde55f8ba2da15b19a425404188caf86bfacdd2f4c4663c87c3040f2c919",
+   "id": "FFFFFF",
+   "password": "中继密码",
+   "role": "ping",
+   "session": ""
+  },
+  {
+   "auth": "",
+   "id": "X",
+   "password": null,
+   "role": "client",
+   "session": "s"
+  }
+ ],
+ "split_ranges": [
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     0
+    ]
+   ],
+   "size": 0
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     0
+    ]
+   ],
+   "size": 0
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     0
+    ]
+   ],
+   "size": 0
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     1
+    ]
+   ],
+   "size": 1
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     1
+    ]
+   ],
+   "size": 1
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     1
+    ]
+   ],
+   "size": 1
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     8388607
+    ]
+   ],
+   "size": 8388607
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     8388607
+    ]
+   ],
+   "size": 8388607
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     8388607
+    ]
+   ],
+   "size": 8388607
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     8388608
+    ]
+   ],
+   "size": 8388608
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     8388608
+    ]
+   ],
+   "size": 8388608
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     8388608
+    ]
+   ],
+   "size": 8388608
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     8388609
+    ]
+   ],
+   "size": 8388609
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     4194305
+    ],
+    [
+     4194305,
+     4194304
+    ]
+   ],
+   "size": 8388609
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     4194305
+    ],
+    [
+     4194305,
+     4194304
+    ]
+   ],
+   "size": 8388609
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     67108864
+    ]
+   ],
+   "size": 67108864
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     22369622
+    ],
+    [
+     22369622,
+     22369622
+    ],
+    [
+     44739244,
+     22369620
+    ]
+   ],
+   "size": 67108864
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     11184811
+    ],
+    [
+     11184811,
+     11184811
+    ],
+    [
+     22369622,
+     11184811
+    ],
+    [
+     33554433,
+     11184811
+    ],
+    [
+     44739244,
+     11184811
+    ],
+    [
+     55924055,
+     11184809
+    ]
+   ],
+   "size": 67108864
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     268435456
+    ]
+   ],
+   "size": 268435456
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     89478486
+    ],
+    [
+     89478486,
+     89478486
+    ],
+    [
+     178956972,
+     89478484
+    ]
+   ],
+   "size": 268435456
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     44739243
+    ],
+    [
+     44739243,
+     44739243
+    ],
+    [
+     89478486,
+     44739243
+    ],
+    [
+     134217729,
+     44739243
+    ],
+    [
+     178956972,
+     44739243
+    ],
+    [
+     223696215,
+     44739241
+    ]
+   ],
+   "size": 268435456
+  },
+  {
+   "k": 1,
+   "ranges": [
+    [
+     0,
+     10000000000
+    ]
+   ],
+   "size": 10000000000
+  },
+  {
+   "k": 3,
+   "ranges": [
+    [
+     0,
+     3333333334
+    ],
+    [
+     3333333334,
+     3333333334
+    ],
+    [
+     6666666668,
+     3333333332
+    ]
+   ],
+   "size": 10000000000
+  },
+  {
+   "k": 6,
+   "ranges": [
+    [
+     0,
+     1666666667
+    ],
+    [
+     1666666667,
+     1666666667
+    ],
+    [
+     3333333334,
+     1666666667
+    ],
+    [
+     5000000001,
+     1666666667
+    ],
+    [
+     6666666668,
+     1666666667
+    ],
+    [
+     8333333335,
+     1666666665
+    ]
+   ],
+   "size": 10000000000
+  }
+ ]
+}

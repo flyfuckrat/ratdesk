@@ -1,0 +1,26 @@
+[package]
+name = "ratdesk-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ratdesk-core.workspace = true
+serde_json.workspace = true
+ratdesk-proto.workspace = true
+
+# 平台依赖按需开 features（版本已在 workspace 钉死）。
+# Windows：exec 输出按系统代码页解码（Globalization），主机名与用户名走系统接口而不是环境变量。
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Globalization",
+    "Win32_System_WindowsProgramming",
+] }
+# X11（WP6）：
+# [target.'cfg(target_os = "linux")'.dependencies]
+# x11rb = { workspace = true, features = [...] }

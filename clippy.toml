@@ -1,0 +1,3 @@
+# 测试里允许 unwrap/expect：测试失败就该 panic。
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

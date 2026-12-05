@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+# 已批准依赖（参 docs/DECISIONS.md D3）。版本精确钉死；升级是单独的 build 提交，写清原因与回归结果。
+# 新增依赖需要先拿到批准，不在这里随手加。
+[workspace.dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+flate2 = "=1.1.11"             # 默认 miniz_oxide 后端，纯 Rust
+sha2 = "=0.11.3"
+hmac = "=0.13.0"
+pbkdf2 = { version = "=0.13.0", default-features = false, features = ["hmac"] }
+getrandom = "=0.4.3"
+# TLS：只用 ring 提供者——默认的 aws-lc-rs 在 Windows 上要 cmake/nasm，增加构建前置条件。
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "=2.2.0"      # 读 Python 端写的 PKCS#1「RSA PRIVATE KEY」
+rcgen = "=0.14.10"             # 仅在 ~/.ratdesk 没有证书时生成
+windows = "=0.101.0"           # features 由使用方按需在 ratdesk-platform 里开
+x11rb = "=0.14.0"              # 同上（shm / xtest / randr 等）
+
+ratdesk-proto = { path = "crates/ratdesk-proto" }
+ratdesk-core = { path = "crates/ratdesk-core" }
+ratdesk-net = { path = "crates/ratdesk-net" }
+ratdesk-platform = { path = "crates/ratdesk-platform" }
